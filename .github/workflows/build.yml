@@ -1,0 +1,183 @@
+name: Montar NexPlay
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Criar o projeto
+        run: |
+          mkdir -p app/src/main/java/com/nexplay/app
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "NexPlay"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+              id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+          android {
+              namespace 'com.nexplay.app'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.nexplay.app'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '0.1'
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="NexPlay"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/nexplay/app/MainActivity.kt <<'EOF'
+          package com.nexplay.app
+
+          import android.app.Activity
+          import android.graphics.Color
+          import android.graphics.Typeface
+          import android.graphics.drawable.GradientDrawable
+          import android.os.Bundle
+          import android.view.View
+          import android.widget.LinearLayout
+          import android.widget.ScrollView
+          import android.widget.TextView
+          import android.widget.Toast
+
+          class MainActivity : Activity() {
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  val content = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(24), dp(40), dp(24), dp(24))
+                  }
+                  content.addView(text("NexPlay", 40f, "#FFFFFF", true))
+                  content.addView(text("Seu celular. Seu console.", 16f, "#6FA8FF", false))
+
+                  val cards = listOf(
+                      card("Biblioteca de jogos", "Seus jogos em um só lugar"),
+                      card("Conectar à TV", "Jogue na tela grande"),
+                      card("Configurações", "Ajuste o NexPlay")
+                  )
+
+                  cards.forEachIndexed { index, view ->
+                      val params = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      )
+                      params.topMargin = if (index == 0) dp(36) else dp(16)
+                      content.addView(view, params)
+                      view.alpha = 0f
+                      view.translationY = dp(30).toFloat()
+                      view.animate().alpha(1f).translationY(0f)
+                          .setStartDelay(index * 120L).setDuration(400L).start()
+                  }
+
+                  val root = ScrollView(this).apply {
+                      setBackgroundColor(Color.parseColor("#080B14"))
+                      isFillViewport = true
+                      fitsSystemWindows = true
+                      addView(content)
+                  }
+                  setContentView(root)
+              }
+
+              private fun card(title: String, subtitle: String): View {
+                  val shape = GradientDrawable().apply {
+                      setColor(Color.parseColor("#14213D"))
+                      cornerRadius = dp(18).toFloat()
+                      setStroke(dp(1), Color.parseColor("#2F6FE4"))
+                  }
+                  return LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(20), dp(24), dp(20), dp(24))
+                      background = shape
+                      addView(text(title, 20f, "#FFFFFF", true))
+                      addView(text(subtitle, 14f, "#A9B4CC", false))
+                      setOnClickListener {
+                          Toast.makeText(this@MainActivity, "$title: em desenvolvimento", Toast.LENGTH_SHORT).show()
+                      }
+                  }
+              }
+
+              private fun text(value: String, size: Float, color: String, bold: Boolean): TextView {
+                  return TextView(this).apply {
+                      text = value
+                      textSize = size
+                      setTextColor(Color.parseColor(color))
+                      if (bold) setTypeface(typeface, Typeface.BOLD)
+                  }
+              }
+
+              private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+          }
+          EOF
+
+      - name: Montar o APK
+        run: gradle assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NexPlay-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
