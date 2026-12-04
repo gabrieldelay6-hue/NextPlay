@@ -58,8 +58,8 @@ jobs:
                   applicationId 'com.nexplay.app'
                   minSdk 24
                   targetSdk 34
-                  versionCode 3
-                  versionName '0.3'
+                  versionCode 4
+                  versionName '0.4'
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -309,8 +309,10 @@ jobs:
           import android.os.Bundle
           import android.os.Handler
           import android.os.Looper
+          import android.provider.Settings
           import android.view.Gravity
           import android.widget.TextView
+          import android.widget.Toast
 
           class ConnectTvActivity : Activity() {
 
@@ -331,8 +333,21 @@ jobs:
                   content.addView(label("Conectar à TV", 32f, "#FFFFFF", true))
                   content.addView(label("Celular e TV no mesmo Wi-Fi", 16f, "#6FA8FF"))
 
-                  status = label("", 20f, "#FFFFFF")
-                  content.addView(status, spaced(32))
+                  content.addView(label("1. Conecte o celular e a TV na mesma rede Wi-Fi.", 18f, "#FFFFFF"), spaced(32))
+                  content.addView(label("2. Toque em Iniciar espelhamento e escolha sua TV.", 18f, "#FFFFFF"), spaced(12))
+
+                  val mirror = label("Iniciar espelhamento", 18f, "#FFFFFF", true).apply {
+                      gravity = Gravity.CENTER
+                      setPadding(dp(20), dp(20), dp(20), dp(20))
+                      background = cardShape().apply { setColor(android.graphics.Color.parseColor("#2F6FE4")) }
+                      setOnClickListener { openMirroring() }
+                  }
+                  content.addView(mirror, spaced(24))
+                  content.addView(label("Se a TV não aparecer, deslize de cima para baixo e toque em Smart View.", 14f, "#A9B4CC"), spaced(12))
+                  content.addView(label("Modo navegador (teste)", 22f, "#FFFFFF", true), spaced(40))
+
+                  status = label("", 18f, "#FFFFFF")
+                  content.addView(status, spaced(16))
 
                   button = label("", 18f, "#FFFFFF", true).apply {
                       gravity = Gravity.CENTER
@@ -352,6 +367,18 @@ jobs:
               override fun onPause() {
                   super.onPause()
                   handler.removeCallbacks(refresh)
+              }
+
+              private fun openMirroring() {
+                  val screens = listOf(Settings.ACTION_CAST_SETTINGS, "android.settings.WIFI_DISPLAY_SETTINGS")
+                  for (action in screens) {
+                      try {
+                          startActivity(Intent(action))
+                          return
+                      } catch (e: Exception) {
+                      }
+                  }
+                  Toast.makeText(this, "Abra o Smart View pelo painel rápido", Toast.LENGTH_LONG).show()
               }
 
               private fun update() {
