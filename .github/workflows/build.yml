@@ -58,8 +58,8 @@ jobs:
                   applicationId 'com.nexplay.app'
                   minSdk 24
                   targetSdk 34
-                  versionCode 1
-                  versionName '0.1'
+                  versionCode 2
+                  versionName '0.2'
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -74,6 +74,12 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.MAIN" />
+                      <category android:name="android.intent.category.LAUNCHER" />
+                  </intent>
+              </queries>
               <application
                   android:label="NexPlay"
                   android:theme="@android:style/Theme.Material.NoActionBar">
@@ -85,22 +91,74 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
+                  <activity android:name=".LibraryActivity" />
               </application>
           </manifest>
+          EOF
+
+          cat > app/src/main/java/com/nexplay/app/Ui.kt <<'EOF'
+          package com.nexplay.app
+
+          import android.content.Context
+          import android.graphics.Color
+          import android.graphics.Typeface
+          import android.graphics.drawable.GradientDrawable
+          import android.view.View
+          import android.widget.LinearLayout
+          import android.widget.ScrollView
+          import android.widget.TextView
+
+          fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+          fun Context.label(value: String, size: Float, color: String, bold: Boolean = false): TextView {
+              return TextView(this).apply {
+                  text = value
+                  textSize = size
+                  setTextColor(Color.parseColor(color))
+                  if (bold) setTypeface(typeface, Typeface.BOLD)
+              }
+          }
+
+          fun Context.cardShape(): GradientDrawable {
+              return GradientDrawable().apply {
+                  setColor(Color.parseColor("#14213D"))
+                  cornerRadius = dp(18).toFloat()
+                  setStroke(dp(1), Color.parseColor("#2F6FE4"))
+              }
+          }
+
+          fun Context.screen(content: View): ScrollView {
+              return ScrollView(this).apply {
+                  setBackgroundColor(Color.parseColor("#080B14"))
+                  isFillViewport = true
+                  fitsSystemWindows = true
+                  addView(content)
+              }
+          }
+
+          fun Context.column(): LinearLayout {
+              return LinearLayout(this).apply {
+                  orientation = LinearLayout.VERTICAL
+                  setPadding(dp(24), dp(40), dp(24), dp(24))
+              }
+          }
+
+          fun Context.spaced(top: Int): LinearLayout.LayoutParams {
+              return LinearLayout.LayoutParams(
+                  LinearLayout.LayoutParams.MATCH_PARENT,
+                  LinearLayout.LayoutParams.WRAP_CONTENT
+              ).apply { topMargin = dp(top) }
+          }
           EOF
 
           cat > app/src/main/java/com/nexplay/app/MainActivity.kt <<'EOF'
           package com.nexplay.app
 
           import android.app.Activity
-          import android.graphics.Color
-          import android.graphics.Typeface
-          import android.graphics.drawable.GradientDrawable
+          import android.content.Intent
           import android.os.Bundle
           import android.view.View
           import android.widget.LinearLayout
-          import android.widget.ScrollView
-          import android.widget.TextView
           import android.widget.Toast
 
           class MainActivity : Activity() {
@@ -108,69 +166,132 @@ jobs:
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
 
-                  val content = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                      setPadding(dp(24), dp(40), dp(24), dp(24))
-                  }
-                  content.addView(text("NexPlay", 40f, "#FFFFFF", true))
-                  content.addView(text("Seu celular. Seu console.", 16f, "#6FA8FF", false))
+                  val content = column()
+                  content.addView(label("NexPlay", 40f, "#FFFFFF", true))
+                  content.addView(label("Seu celular. Seu console.", 16f, "#6FA8FF"))
 
                   val cards = listOf(
-                      card("Biblioteca de jogos", "Seus jogos em um só lugar"),
-                      card("Conectar à TV", "Jogue na tela grande"),
-                      card("Configurações", "Ajuste o NexPlay")
+                      card("Biblioteca de jogos", "Seus jogos em um só lugar") {
+                          startActivity(Intent(this, LibraryActivity::class.java))
+                      },
+                      card("Conectar à TV", "Jogue na tela grande") { soon() },
+                      card("Configurações", "Ajuste o NexPlay") { soon() }
                   )
 
                   cards.forEachIndexed { index, view ->
-                      val params = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          LinearLayout.LayoutParams.WRAP_CONTENT
-                      )
-                      params.topMargin = if (index == 0) dp(36) else dp(16)
-                      content.addView(view, params)
+                      content.addView(view, spaced(if (index == 0) 36 else 16))
                       view.alpha = 0f
                       view.translationY = dp(30).toFloat()
                       view.animate().alpha(1f).translationY(0f)
                           .setStartDelay(index * 120L).setDuration(400L).start()
                   }
 
-                  val root = ScrollView(this).apply {
-                      setBackgroundColor(Color.parseColor("#080B14"))
-                      isFillViewport = true
-                      fitsSystemWindows = true
-                      addView(content)
-                  }
-                  setContentView(root)
+                  setContentView(screen(content))
               }
 
-              private fun card(title: String, subtitle: String): View {
-                  val shape = GradientDrawable().apply {
-                      setColor(Color.parseColor("#14213D"))
-                      cornerRadius = dp(18).toFloat()
-                      setStroke(dp(1), Color.parseColor("#2F6FE4"))
-                  }
+              private fun soon() {
+                  Toast.makeText(this, "Em desenvolvimento", Toast.LENGTH_SHORT).show()
+              }
+
+              private fun card(title: String, subtitle: String, action: () -> Unit): View {
                   return LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       setPadding(dp(20), dp(24), dp(20), dp(24))
-                      background = shape
-                      addView(text(title, 20f, "#FFFFFF", true))
-                      addView(text(subtitle, 14f, "#A9B4CC", false))
-                      setOnClickListener {
-                          Toast.makeText(this@MainActivity, "$title: em desenvolvimento", Toast.LENGTH_SHORT).show()
-                      }
+                      background = cardShape()
+                      addView(label(title, 20f, "#FFFFFF", true))
+                      addView(label(subtitle, 14f, "#A9B4CC"))
+                      setOnClickListener { action() }
+                  }
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/nexplay/app/LibraryActivity.kt <<'EOF'
+          package com.nexplay.app
+
+          import android.app.Activity
+          import android.content.Intent
+          import android.content.pm.ApplicationInfo
+          import android.os.Build
+          import android.os.Bundle
+          import android.view.Gravity
+          import android.view.View
+          import android.widget.ImageView
+          import android.widget.LinearLayout
+          import android.widget.Toast
+
+          class LibraryActivity : Activity() {
+
+              override fun onResume() {
+                  super.onResume()
+                  showGames()
+              }
+
+              private fun showGames() {
+                  val content = column()
+                  content.addView(label("Biblioteca", 32f, "#FFFFFF", true))
+
+                  val games = findGames()
+                  val summary = if (games.isEmpty()) {
+                      "Nenhum jogo detectado neste celular."
+                  } else {
+                      "Jogos detectados: ${games.size}"
+                  }
+                  content.addView(label(summary, 16f, "#6FA8FF"))
+
+                  games.forEach { content.addView(gameCard(it), spaced(16)) }
+
+                  setContentView(screen(content))
+              }
+
+              private fun findGames(): List<ApplicationInfo> {
+                  val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                  return packageManager.queryIntentActivities(launcher, 0)
+                      .map { it.activityInfo.applicationInfo }
+                      .distinctBy { it.packageName }
+                      .filter { isGame(it) }
+                      .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
+              }
+
+              @Suppress("DEPRECATION")
+              private fun isGame(app: ApplicationInfo): Boolean {
+                  val byCategory = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                      app.category == ApplicationInfo.CATEGORY_GAME
+                  val byFlag = (app.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+                  return byCategory || byFlag
+              }
+
+              private fun gameCard(app: ApplicationInfo): View {
+                  val icon = ImageView(this).apply {
+                      setImageDrawable(app.loadIcon(packageManager))
+                  }
+
+                  val info = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(16), 0, 0, 0)
+                      addView(label(app.loadLabel(packageManager).toString(), 18f, "#FFFFFF", true))
+                      addView(label("TV e controle: ainda não testado", 13f, "#A9B4CC"))
+                  }
+
+                  return LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      setPadding(dp(16), dp(16), dp(16), dp(16))
+                      background = cardShape()
+                      addView(icon, LinearLayout.LayoutParams(dp(64), dp(64)))
+                      addView(info, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                      setOnClickListener { openGame(app.packageName) }
                   }
               }
 
-              private fun text(value: String, size: Float, color: String, bold: Boolean): TextView {
-                  return TextView(this).apply {
-                      text = value
-                      textSize = size
-                      setTextColor(Color.parseColor(color))
-                      if (bold) setTypeface(typeface, Typeface.BOLD)
+              private fun openGame(packageName: String) {
+                  val intent = packageManager.getLaunchIntentForPackage(packageName)
+                  if (intent != null) {
+                      startActivity(intent)
+                  } else {
+                      Toast.makeText(this, "Não foi possível abrir o jogo", Toast.LENGTH_SHORT).show()
                   }
               }
-
-              private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
           }
           EOF
 
